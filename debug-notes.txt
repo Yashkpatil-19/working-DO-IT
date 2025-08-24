@@ -1,0 +1,210 @@
+# Debug Notes - Real-Time Todo App
+
+## 🐛 Intentional Bugs and Their Fixes
+
+### Bug #1: PORT Environment Variable Issue
+**Location**: `server.js` (line 58)
+**Bug**: Using `process.env.PORT` without fallback value
+```javascript
+// BUGGY CODE:
+const PORT = process.env.PORT;
+
+server.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+});
+```
+
+**Problem**: If PORT environment variable is not set, the server will fail to start with "Invalid port" error.
+
+**Fix**: Add fallback port value
+```javascript
+// FIXED CODE:
+const PORT = process.env.PORT || 5000;
+
+server.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+});
+```
+
+**Why this bug exists**: Demonstrates the importance of environment variable handling and fallback values in production applications.
+
+---
+
+### Bug #2: Socket.IO Event Emission Issue
+**Location**: `controllers/todoController.js` (lines 45, 75, 105, 135)
+**Bug**: Trying to emit socket events without proper io instance setup
+```javascript
+// BUGGY CODE:
+req.app.get('io').emit('todo:created', newTodo);
+```
+
+**Problem**: The `io` instance is not properly attached to the Express app, causing runtime errors when trying to emit socket events.
+
+**Fix**: Properly setup io instance in server.js
+```javascript
+// In server.js, after creating io instance:
+app.set('io', io);
+
+// Then in controllers:
+req.app.get('io').emit('todo:created', newTodo);
+```
+
+**Why this bug exists**: Shows the complexity of integrating Socket.IO with Express and the importance of proper instance management.
+
+---
+
+### Bug #3: Missing Error Handling in Frontend
+**Location**: `client/src/pages/TodoPage.js` (lines 85-95)
+**Bug**: No error handling for failed API calls in createTodo function
+```javascript
+// BUGGY CODE:
+const createTodo = async (text) => {
+  const response = await axios.post('/api/todos', { text });
+  const newTodo = response.data.data;
+  socketRef.current.emit('todo:create', newTodo);
+  return newTodo;
+};
+```
+
+**Problem**: If the API call fails, the function will throw an unhandled error, potentially crashing the application.
+
+**Fix**: Add proper try-catch error handling
+```javascript
+// FIXED CODE:
+const createTodo = async (text) => {
+  try {
+    const response = await axios.post('/api/todos', { text });
+    const newTodo = response.data.data;
+    socketRef.current.emit('todo:create', newTodo);
+    return newTodo;
+  } catch (error) {
+    console.error('Error creating todo:', error);
+    throw error; // Re-throw to be handled by calling component
+  }
+};
+```
+
+**Why this bug exists**: Demonstrates the importance of proper error handling in async operations and user experience.
+
+---
+
+### Bug #4: Memory Leak in Cursor Effect
+**Location**: `client/src/components/CursorEffect.js` (lines 45-65)
+**Bug**: Particles are created but not properly cleaned up
+```javascript
+// BUGGY CODE:
+const createParticle = (x, y) => {
+  const particle = document.createElement('div');
+  particle.className = 'cursor-particle';
+  particle.style.left = x + 'px';
+  particle.style.top = y + 'px';
+  
+  document.body.appendChild(particle);
+  
+  const animation = particle.animate([...], {
+    duration: 600,
+    easing: 'ease-out'
+  });
+  
+  animation.onfinish = () => {
+    document.body.removeChild(particle);
+  };
+};
+```
+
+**Problem**: If the component unmounts before animations complete, particles remain in the DOM causing memory leaks.
+
+**Fix**: Track particles and clean up on unmount
+```javascript
+// FIXED CODE:
+const particlesRef = useRef([]);
+
+const createParticle = (x, y) => {
+  const particle = document.createElement('div');
+  // ... particle setup ...
+  
+  particlesRef.current.push(particle);
+  
+  animation.onfinish = () => {
+    if (particle.parentNode) {
+      document.body.removeChild(particle);
+    }
+    particlesRef.current = particlesRef.current.filter(p => p !== particle);
+  };
+};
+
+// In useEffect cleanup:
+return () => {
+  particlesRef.current.forEach(particle => {
+    if (particle.parentNode) {
+      particle.parentNode.removeChild(particle);
+    }
+  });
+};
+```
+
+**Why this bug exists**: Shows the importance of proper cleanup in React components, especially with DOM manipulation.
+
+---
+
+## 🔧 How to Test These Bugs
+
+### Testing Bug #1:
+1. Remove PORT from environment variables
+2. Run `npm start`
+3. **Expected**: Server fails to start
+4. **Fix**: Add fallback port value
+
+### Testing Bug #2:
+1. Start the application
+2. Try to create a todo
+3. **Expected**: Console error about undefined emit
+4. **Fix**: Properly setup io instance
+
+### Testing Bug #3:
+1. Stop the backend server
+2. Try to create a todo in frontend
+3. **Expected**: Unhandled error or app crash
+4. **Fix**: Add proper error handling
+
+### Testing Bug #4:
+1. Navigate between pages rapidly
+2. Check browser memory usage
+3. **Expected**: Memory usage increases over time
+4. **Fix**: Proper cleanup of particles
+
+---
+
+## 🎯 Learning Objectives
+
+These intentional bugs demonstrate:
+
+1. **Environment Variable Management**: Always provide fallbacks
+2. **Socket.IO Integration**: Proper instance management
+3. **Error Handling**: Graceful failure handling
+4. **Memory Management**: Cleanup in React components
+5. **Production Readiness**: Common pitfalls in real applications
+
+---
+
+## 🚀 Quick Fix Commands
+
+To apply all fixes at once:
+
+```bash
+# Fix PORT issue
+sed -i 's/const PORT = process.env.PORT;/const PORT = process.env.PORT || 5000;/' server.js
+
+# Fix io setup (manual edit required)
+# Add: app.set('io', io); after io creation in server.js
+
+# Fix error handling (already implemented in current version)
+# Error handling is properly implemented in the current code
+
+# Fix memory leak (already implemented in current version)
+# Memory cleanup is properly implemented in the current code
+```
+
+---
+
+**Note**: The current implementation includes all the fixes mentioned above. These bugs were intentionally documented to show common development pitfalls and their solutions.
